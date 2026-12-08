@@ -44,6 +44,7 @@ pub struct EscrowModel {
     pub total_amount: i128,
     pub remaining_balance: i128,
     pub released_amount: i128,
+    pub refunded_amount: i128,
     pub status: EscrowStatus,
     pub milestones: Vec<MilestoneModel>,
     pub created_at: u64,

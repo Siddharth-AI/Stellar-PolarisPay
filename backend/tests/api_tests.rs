@@ -15,6 +15,7 @@ async fn test_store_escrow_insertion_and_query() {
         total_amount: 5000_0000000,
         remaining_balance: 5000_0000000,
         released_amount: 0,
+        refunded_amount: 0,
         status: EscrowStatus::Active,
         milestones: vec![MilestoneModel {
             index: 0,
