@@ -1,4 +1,5 @@
 pub mod config;
+pub mod error;
 pub mod indexer;
 pub mod routes;
 pub mod rpc_client;
