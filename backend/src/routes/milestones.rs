@@ -1,4 +1,5 @@
-use crate::store::{EscrowStore, MilestoneStatus};
+use crate::state::AppState;
+use crate::store::MilestoneStatus;
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -15,10 +16,10 @@ pub struct UpdateMilestonePayload {
 }
 
 pub async fn list_milestones(
-    State(store): State<EscrowStore>,
+    State(state): State<AppState>,
     Path(id): Path<u64>,
 ) -> impl IntoResponse {
-    match store.get_escrow(id).await {
+    match state.store.get_escrow(id).await {
         Some(escrow) => (
             StatusCode::OK,
             Json(json!({ "status": "success", "data": escrow.milestones })),
@@ -31,11 +32,12 @@ pub async fn list_milestones(
 }
 
 pub async fn update_milestone(
-    State(store): State<EscrowStore>,
+    State(state): State<AppState>,
     Path((id, index)): Path<(u64, u32)>,
     Json(payload): Json<UpdateMilestonePayload>,
 ) -> impl IntoResponse {
-    let success = store
+    let success = state
+        .store
         .update_milestone_status(id, index, payload.status, payload.proof_hash)
         .await;
 

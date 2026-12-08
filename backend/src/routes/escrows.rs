@@ -1,4 +1,5 @@
-use crate::store::{EscrowModel, EscrowStore};
+use crate::state::AppState;
+use crate::store::EscrowModel;
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -7,8 +8,8 @@ use axum::{
 };
 use serde_json::json;
 
-pub async fn list_escrows(State(store): State<EscrowStore>) -> impl IntoResponse {
-    let list = store.list_escrows().await;
+pub async fn list_escrows(State(state): State<AppState>) -> impl IntoResponse {
+    let list = state.store.list_escrows().await;
     Json(json!({
         "status": "success",
         "data": list,
@@ -17,10 +18,10 @@ pub async fn list_escrows(State(store): State<EscrowStore>) -> impl IntoResponse
 }
 
 pub async fn get_escrow(
-    State(store): State<EscrowStore>,
+    State(state): State<AppState>,
     Path(id): Path<u64>,
 ) -> impl IntoResponse {
-    match store.get_escrow(id).await {
+    match state.store.get_escrow(id).await {
         Some(escrow) => (
             StatusCode::OK,
             Json(json!({ "status": "success", "data": escrow })),
@@ -35,11 +36,11 @@ pub async fn get_escrow(
 }
 
 pub async fn create_escrow_record(
-    State(store): State<EscrowStore>,
+    State(state): State<AppState>,
     Json(payload): Json<EscrowModel>,
 ) -> impl IntoResponse {
     let id = payload.id;
-    store.insert_escrow(payload).await;
+    state.store.insert_escrow(payload).await;
     (
         StatusCode::CREATED,
         Json(json!({ "status": "success", "message": "Escrow recorded successfully", "id": id })),

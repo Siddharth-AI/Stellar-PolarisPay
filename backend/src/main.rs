@@ -8,7 +8,7 @@ use polaris_backend::{
     indexer::EventIndexer,
     routes,
     rpc_client::SorobanRpcClient,
-    store::EscrowStore,
+    state::AppState,
 };
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -28,13 +28,13 @@ async fn main() -> anyhow::Result<()> {
         config
     );
 
-    let store = EscrowStore::new();
+    let state = AppState::new(config.clone());
     let rpc_client = SorobanRpcClient::new(config.rpc_url.clone());
 
     // Start background event indexer
     let indexer = Arc::new(EventIndexer::new(
         rpc_client.clone(),
-        store.clone(),
+        state.store.clone(),
         config.contract_id.clone(),
     ));
     indexer.start();
@@ -67,7 +67,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .layer(cors)
         .layer(TraceLayer::new_for_http())
-        .with_state(store);
+        .with_state(state);
 
     let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
     info!("PolarisPay backend listening on http://{}", addr);
