@@ -483,7 +483,8 @@ fn test_only_contractor_may_submit_and_only_client_may_approve() {
         "arbiter must not submit deliverables"
     );
 
-    t.client.submit_milestone(&t.contractor, &escrow_id, &0, &proof);
+    t.client
+        .submit_milestone(&t.contractor, &escrow_id, &0, &proof);
     assert_eq!(
         t.client
             .try_approve_milestone(&t.contractor, &escrow_id, &0),
@@ -512,19 +513,14 @@ fn test_milestone_state_transitions_are_enforced() {
 
     // Pending milestones cannot be approved.
     assert_eq!(
-        t.client
-            .try_approve_milestone(&t.employer, &escrow_id, &0),
+        t.client.try_approve_milestone(&t.employer, &escrow_id, &0),
         Err(Ok(PolarisError::MilestoneNotSubmitted))
     );
 
     // Empty proofs are rejected.
     assert_eq!(
-        t.client.try_submit_milestone(
-            &t.contractor,
-            &escrow_id,
-            &0,
-            &String::from_str(&t.env, ""),
-        ),
+        t.client
+            .try_submit_milestone(&t.contractor, &escrow_id, &0, &String::from_str(&t.env, ""),),
         Err(Ok(PolarisError::EmptyProofHash))
     );
 
@@ -535,13 +531,13 @@ fn test_milestone_state_transitions_are_enforced() {
         Err(Ok(PolarisError::MilestoneNotFound))
     );
 
-    t.client.submit_milestone(&t.contractor, &escrow_id, &0, &proof);
+    t.client
+        .submit_milestone(&t.contractor, &escrow_id, &0, &proof);
     t.client.approve_milestone(&t.employer, &escrow_id, &0);
 
     // Approved milestones cannot be approved twice or resubmitted.
     assert_eq!(
-        t.client
-            .try_approve_milestone(&t.employer, &escrow_id, &0),
+        t.client.try_approve_milestone(&t.employer, &escrow_id, &0),
         Err(Ok(PolarisError::MilestoneNotSubmitted))
     );
     assert_eq!(
@@ -565,5 +561,235 @@ fn test_submission_after_deadline_is_rejected() {
             &String::from_str(&t.env, "ipfs://late"),
         ),
         Err(Ok(PolarisError::DeadlinePassed))
+    );
+}
+
+#[test]
+fn test_dispute_rules_and_payout_validation() {
+    let t = TestEnv::setup();
+    let escrow_id = t.create_single(4_000_0000000, 5000);
+    let reason = String::from_str(&t.env, "Deliverable does not match the specification");
+    let outsider = Address::generate(&t.env);
+
+    // Only the client or contractor may open a dispute.
+    assert_eq!(
+        t.client.try_raise_dispute(&outsider, &escrow_id, &reason),
+        Err(Ok(PolarisError::Unauthorized))
+    );
+
+    t.client.raise_dispute(&t.employer, &escrow_id, &reason);
+
+    // A disputed escrow cannot be disputed again or mutated by the contractor.
+    assert_eq!(
+        t.client
+            .try_raise_dispute(&t.contractor, &escrow_id, &reason),
+        Err(Ok(PolarisError::EscrowInDispute))
+    );
+    assert_eq!(
+        t.client.try_submit_milestone(
+            &t.contractor,
+            &escrow_id,
+            &0,
+            &String::from_str(&t.env, "ipfs://proof"),
+        ),
+        Err(Ok(PolarisError::EscrowInDispute))
+    );
+
+    // Only the designated arbiter may resolve.
+    assert_eq!(
+        t.client
+            .try_resolve_dispute(&outsider, &escrow_id, &2_000_0000000, &2_000_0000000),
+        Err(Ok(PolarisError::Unauthorized))
+    );
+
+    // Payouts must cover the entire remaining balance.
+    assert_eq!(
+        t.client
+            .try_resolve_dispute(&t.arbiter, &escrow_id, &1000, &1000),
+        Err(Ok(PolarisError::InvalidDisputeDistribution))
+    );
+
+    // Negative payouts are rejected even when they sum to the balance.
+    assert_eq!(
+        t.client
+            .try_resolve_dispute(&t.arbiter, &escrow_id, &-1, &4_000_0000001),
+        Err(Ok(PolarisError::InvalidDisputeDistribution))
+    );
+
+    t.client
+        .resolve_dispute(&t.arbiter, &escrow_id, &2_000_0000000, &2_000_0000000);
+
+    let escrow = t.client.get_escrow(&escrow_id);
+    assert_eq!(escrow.status, EscrowStatus::Completed);
+    assert_eq!(
+        escrow.released_amount + escrow.refunded_amount + escrow.remaining_balance,
+        escrow.total_amount
+    );
+}
+
+#[test]
+fn test_pause_blocks_state_changing_operations() {
+    let t = TestEnv::setup();
+    let escrow_id = t.create_single(1000, 5000);
+    let proof = String::from_str(&t.env, "ipfs://proof");
+    let reason = String::from_str(&t.env, "Paused protocol");
+    t.client.set_paused(&true);
+    assert_eq!(t.client.is_paused(), true);
+
+    let mut milestones = Vec::new(&t.env);
+    milestones.push_back(t.milestone("Blocked", 100, 5000));
+    let title = String::from_str(&t.env, "Blocked escrow");
+
+    assert_eq!(
+        t.client.try_create_escrow(
+            &t.employer,
+            &t.contractor,
+            &t.arbiter,
+            &t.token_address,
+            &title,
+            &milestones,
+        ),
+        Err(Ok(PolarisError::ContractPaused))
+    );
+    assert_eq!(
+        t.client
+            .try_submit_milestone(&t.contractor, &escrow_id, &0, &proof),
+        Err(Ok(PolarisError::ContractPaused))
+    );
+    assert_eq!(
+        t.client.try_approve_milestone(&t.employer, &escrow_id, &0),
+        Err(Ok(PolarisError::ContractPaused))
+    );
+    assert_eq!(
+        t.client.try_raise_dispute(&t.employer, &escrow_id, &reason),
+        Err(Ok(PolarisError::ContractPaused))
+    );
+    assert_eq!(
+        t.client.try_claim_timeout_refund(&t.employer, &escrow_id),
+        Err(Ok(PolarisError::ContractPaused))
+    );
+
+    // Unpausing restores normal operation.
+    t.client.set_paused(&false);
+    t.client
+        .submit_milestone(&t.contractor, &escrow_id, &0, &proof);
+    t.client.approve_milestone(&t.employer, &escrow_id, &0);
+    assert_eq!(t.client.get_escrow(&escrow_id).released_amount, 1000);
+}
+
+#[test]
+fn test_admin_rotation_changes_authority() {
+    let t = TestEnv::setup();
+    let new_admin = Address::generate(&t.env);
+
+    t.client.transfer_admin(&new_admin);
+    assert_eq!(t.client.get_admin(), new_admin);
+
+    // Rotating to the current admin is a no-op and rejected.
+    assert_eq!(
+        t.client.try_transfer_admin(&new_admin),
+        Err(Ok(PolarisError::Unauthorized))
+    );
+}
+
+#[test]
+fn test_version_is_reported() {
+    let t = TestEnv::setup();
+    assert_eq!(
+        t.client.version(),
+        String::from_str(&t.env, env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
+fn test_escrow_ids_increment_and_are_independent() {
+    let t = TestEnv::setup();
+    let first = t.create_single(1000, 5000);
+    let second = t.create_single(2000, 5000);
+
+    assert_eq!(first, 1);
+    assert_eq!(second, 2);
+    assert_eq!(t.client.get_escrow_count(), 2);
+    assert_eq!(t.client.get_escrow(&first).total_amount, 1000);
+    assert_eq!(t.client.get_escrow(&second).total_amount, 2000);
+}
+
+#[test]
+fn test_refund_before_deadline_is_rejected() {
+    let t = TestEnv::setup();
+    let escrow_id = t.create_single(1000, 5000);
+
+    assert_eq!(
+        t.client.try_claim_timeout_refund(&t.employer, &escrow_id),
+        Err(Ok(PolarisError::DeadlineNotPassed))
+    );
+}
+
+#[test]
+fn test_partial_refund_preserves_balance_invariant() {
+    let t = TestEnv::setup();
+    let mut milestones = Vec::new(&t.env);
+    milestones.push_back(t.milestone("Approved", 1000, 1000));
+    milestones.push_back(t.milestone("Expired", 500, 500));
+    milestones.push_back(t.milestone("Future", 500, 5000));
+
+    let escrow_id = t.client.create_escrow(
+        &t.employer,
+        &t.contractor,
+        &t.arbiter,
+        &t.token_address,
+        &String::from_str(&t.env, "Partial refund"),
+        &milestones,
+    );
+
+    t.client.submit_milestone(
+        &t.contractor,
+        &escrow_id,
+        &0,
+        &String::from_str(&t.env, "ipfs://approved"),
+    );
+    t.client.approve_milestone(&t.employer, &escrow_id, &0);
+
+    t.env.ledger().set_timestamp(600);
+    t.client.claim_timeout_refund(&t.employer, &escrow_id);
+
+    let after_refund = t.client.get_escrow(&escrow_id);
+    assert_eq!(after_refund.status, EscrowStatus::Active);
+    assert_eq!(after_refund.released_amount, 1000);
+    assert_eq!(after_refund.refunded_amount, 500);
+    assert_eq!(after_refund.remaining_balance, 500);
+    assert_eq!(
+        after_refund.released_amount
+            + after_refund.refunded_amount
+            + after_refund.remaining_balance,
+        after_refund.total_amount
+    );
+
+    // A refunded milestone can never re-enter the delivery flow.
+    assert_eq!(
+        t.client.try_submit_milestone(
+            &t.contractor,
+            &escrow_id,
+            &1,
+            &String::from_str(&t.env, "ipfs://revived"),
+        ),
+        Err(Ok(PolarisError::MilestoneAlreadyRefunded))
+    );
+
+    // Remaining work can still be completed.
+    t.client.submit_milestone(
+        &t.contractor,
+        &escrow_id,
+        &2,
+        &String::from_str(&t.env, "ipfs://future"),
+    );
+    t.client.approve_milestone(&t.employer, &escrow_id, &2);
+
+    let final_escrow = t.client.get_escrow(&escrow_id);
+    assert_eq!(final_escrow.status, EscrowStatus::Completed);
+    assert_eq!(final_escrow.remaining_balance, 0);
+    assert_eq!(
+        final_escrow.released_amount + final_escrow.refunded_amount,
+        final_escrow.total_amount
     );
 }
