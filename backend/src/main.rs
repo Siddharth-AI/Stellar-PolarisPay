@@ -1,4 +1,8 @@
-use axum::{routing::get, Router};
+use axum::{
+    http::{header, HeaderValue, Method},
+    routing::get,
+    Router,
+};
 use polaris_backend::{
     config::AppConfig,
     indexer::EventIndexer,
@@ -8,9 +12,9 @@ use polaris_backend::{
 };
 use std::net::SocketAddr;
 use std::sync::Arc;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
-use tracing::info;
+use tracing::{info, warn};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -18,27 +22,43 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter("info,polaris_backend=debug")
         .init();
 
-    let config = AppConfig::from_env();
+    let config = AppConfig::from_env()?;
+    info!("Initializing Stellar PolarisPay backend");
     info!(
-        "Initializing Stellar PolarisPay Backend with config: {:?}",
-        config
+        rpc_url = %config.rpc_url,
+        contract_id = %config.contract_id,
+        indexer_enabled = config.indexer_enabled,
+        "Configuration loaded"
     );
 
     let state = AppState::new(config.clone());
     let rpc_client = SorobanRpcClient::new(config.rpc_url.clone());
 
-    // Start background event indexer
-    let indexer = Arc::new(EventIndexer::new(
-        rpc_client.clone(),
-        state.store.clone(),
-        config.contract_id.clone(),
-    ));
-    indexer.start();
+    if config.indexer_enabled {
+        let indexer = Arc::new(EventIndexer::new(
+            rpc_client,
+            state.store.clone(),
+            config.contract_id.clone(),
+        ));
+        indexer.start();
+    } else {
+        warn!("Soroban event indexer disabled; API will serve empty state");
+    }
+
+    let origins = config
+        .cors_allowed_origins
+        .iter()
+        .map(|origin| {
+            origin
+                .parse::<HeaderValue>()
+                .map_err(|_| anyhow::anyhow!("invalid CORS origin: {origin}"))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
 
     let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_origin(origins)
+        .allow_methods([Method::GET])
+        .allow_headers([header::CONTENT_TYPE]);
 
     let app = Router::new()
         .route("/health", get(routes::health::health_check))
