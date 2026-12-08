@@ -50,6 +50,9 @@ pub struct Escrow {
     pub total_amount: i128,
     pub remaining_balance: i128,
     pub released_amount: i128,
+    /// Funds returned to the client via timeout refunds or dispute resolution.
+    /// Invariant: `released_amount + refunded_amount + remaining_balance == total_amount`.
+    pub refunded_amount: i128,
     pub status: EscrowStatus,
     pub milestones: Vec<Milestone>,
     pub created_at: u64,

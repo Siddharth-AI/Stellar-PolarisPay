@@ -111,6 +111,10 @@ pub fn resolve_dispute(
         .released_amount
         .checked_add(contractor_payout)
         .ok_or(PolarisError::MathOverflow)?;
+    escrow.refunded_amount = escrow
+        .refunded_amount
+        .checked_add(client_payout)
+        .ok_or(PolarisError::MathOverflow)?;
     escrow.status = EscrowStatus::Completed;
 
     env.storage().persistent().set(&escrow_key, &escrow);

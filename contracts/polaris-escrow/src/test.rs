@@ -193,6 +193,12 @@ fn test_dispute_resolution_workflow() {
     let final_escrow = t.client.get_escrow(&escrow_id);
     assert_eq!(final_escrow.status, EscrowStatus::Completed);
     assert_eq!(final_escrow.remaining_balance, 0);
+    assert_eq!(final_escrow.released_amount, 2_000_0000000);
+    assert_eq!(final_escrow.refunded_amount, 2_000_0000000);
+    assert_eq!(
+        final_escrow.released_amount + final_escrow.refunded_amount,
+        final_escrow.total_amount
+    );
 }
 
 #[test]
@@ -229,6 +235,7 @@ fn test_timeout_refund_after_deadline() {
     let escrow = t.client.get_escrow(&escrow_id);
     assert_eq!(escrow.status, EscrowStatus::Refunded);
     assert_eq!(escrow.remaining_balance, 0);
+    assert_eq!(escrow.refunded_amount, 1_500_0000000);
 }
 
 #[test]
@@ -259,7 +266,9 @@ fn test_invariant_balance_preservation() {
 
     let initial_escrow = t.client.get_escrow(&escrow_id);
     assert_eq!(
-        initial_escrow.remaining_balance + initial_escrow.released_amount,
+        initial_escrow.remaining_balance
+            + initial_escrow.released_amount
+            + initial_escrow.refunded_amount,
         initial_escrow.total_amount
     );
     assert_eq!(
@@ -275,7 +284,7 @@ fn test_invariant_balance_preservation() {
 
     let mid_escrow = t.client.get_escrow(&escrow_id);
     assert_eq!(
-        mid_escrow.remaining_balance + mid_escrow.released_amount,
+        mid_escrow.remaining_balance + mid_escrow.released_amount + mid_escrow.refunded_amount,
         mid_escrow.total_amount
     );
     assert_eq!(

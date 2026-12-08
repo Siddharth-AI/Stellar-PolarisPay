@@ -71,6 +71,7 @@ pub fn create_escrow(
         total_amount,
         remaining_balance: total_amount,
         released_amount: 0,
+        refunded_amount: 0,
         status: EscrowStatus::Active,
         milestones: milestone_records,
         created_at: now,

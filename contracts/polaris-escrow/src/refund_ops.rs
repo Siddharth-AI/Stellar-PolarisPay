@@ -55,6 +55,10 @@ pub fn claim_timeout_refund(
         .remaining_balance
         .checked_sub(refundable_amount)
         .ok_or(PolarisError::MathOverflow)?;
+    escrow.refunded_amount = escrow
+        .refunded_amount
+        .checked_add(refundable_amount)
+        .ok_or(PolarisError::MathOverflow)?;
 
     if escrow.remaining_balance == 0 {
         escrow.status = EscrowStatus::Refunded;
