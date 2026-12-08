@@ -1,12 +1,8 @@
-use axum::{
-    http::{header, HeaderValue, Method},
-    routing::get,
-    Router,
-};
+use axum::http::{header, HeaderValue, Method};
 use polaris_backend::{
+    app::build_router,
     config::AppConfig,
     indexer::EventIndexer,
-    routes,
     rpc_client::SorobanRpcClient,
     state::AppState,
 };
@@ -65,23 +61,10 @@ async fn main() -> anyhow::Result<()> {
         .allow_methods([Method::GET])
         .allow_headers([header::CONTENT_TYPE]);
 
-    let app = Router::new()
-        .route("/health", get(routes::health::health_check))
-        .route("/metrics", get(routes::health::metrics))
-        .route("/api/v1/escrows", get(routes::escrows::list_escrows))
-        .route("/api/v1/escrows/:id", get(routes::escrows::get_escrow))
-        .route(
-            "/api/v1/escrows/:id/milestones",
-            get(routes::milestones::list_milestones),
-        )
-        .route(
-            "/api/v1/anchors/quote",
-            get(routes::anchors::get_offramp_quote),
-        )
+    let app = build_router(state)
         .layer(cors)
         .layer(TraceLayer::new_for_http())
-        .layer(TimeoutLayer::new(Duration::from_secs(15)))
-        .with_state(state);
+        .layer(TimeoutLayer::new(Duration::from_secs(15)));
 
     let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
     info!("PolarisPay backend listening on http://{}", addr);
