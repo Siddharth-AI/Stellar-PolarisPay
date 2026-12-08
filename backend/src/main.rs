@@ -1,17 +1,14 @@
-pub mod auth;
-pub mod config;
-pub mod indexer;
-pub mod routes;
-pub mod rpc_client;
-pub mod store;
-
-use crate::config::AppConfig;
-use crate::indexer::EventIndexer;
-use crate::rpc_client::SorobanRpcClient;
-use crate::store::EscrowStore;
 use axum::{
     routing::{get, patch},
     Router,
+};
+use polaris_backend::{
+    auth,
+    config::AppConfig,
+    indexer::EventIndexer,
+    routes,
+    rpc_client::SorobanRpcClient,
+    store::EscrowStore,
 };
 use std::net::SocketAddr;
 use std::sync::Arc;
