@@ -1,9 +1,5 @@
-use axum::{
-    routing::{get, patch},
-    Router,
-};
+use axum::{routing::get, Router};
 use polaris_backend::{
-    auth,
     config::AppConfig,
     indexer::EventIndexer,
     routes,
@@ -47,19 +43,11 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .route("/health", get(routes::health::health_check))
         .route("/metrics", get(routes::health::metrics))
-        .route("/auth/challenge", get(auth::generate_sep10_challenge))
-        .route(
-            "/api/v1/escrows",
-            get(routes::escrows::list_escrows).post(routes::escrows::create_escrow_record),
-        )
+        .route("/api/v1/escrows", get(routes::escrows::list_escrows))
         .route("/api/v1/escrows/:id", get(routes::escrows::get_escrow))
         .route(
             "/api/v1/escrows/:id/milestones",
             get(routes::milestones::list_milestones),
-        )
-        .route(
-            "/api/v1/escrows/:id/milestones/:index",
-            patch(routes::milestones::update_milestone),
         )
         .route(
             "/api/v1/anchors/quote",

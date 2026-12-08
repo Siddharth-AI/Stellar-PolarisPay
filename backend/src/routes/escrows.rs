@@ -1,5 +1,4 @@
 use crate::state::AppState;
-use crate::store::EscrowModel;
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -33,16 +32,4 @@ pub async fn get_escrow(
             ),
         ),
     }
-}
-
-pub async fn create_escrow_record(
-    State(state): State<AppState>,
-    Json(payload): Json<EscrowModel>,
-) -> impl IntoResponse {
-    let id = payload.id;
-    state.store.insert_escrow(payload).await;
-    (
-        StatusCode::CREATED,
-        Json(json!({ "status": "success", "message": "Escrow recorded successfully", "id": id })),
-    )
 }
