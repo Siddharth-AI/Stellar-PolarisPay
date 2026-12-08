@@ -108,7 +108,6 @@ pub fn approve_milestone(
 
     let mut updated_milestones = Vec::new(env);
     let mut release_amount: Option<i128> = None;
-    let mut all_completed = true;
     let now = env.ledger().timestamp();
 
     for m in escrow.milestones.iter() {
@@ -124,9 +123,6 @@ pub fn approve_milestone(
             updated.approved_at = now;
             updated_milestones.push_back(updated);
         } else {
-            if m.status != MilestoneStatus::Approved {
-                all_completed = false;
-            }
             updated_milestones.push_back(m);
         }
     }
@@ -143,7 +139,9 @@ pub fn approve_milestone(
         .checked_add(release_amount)
         .ok_or(PolarisError::MathOverflow)?;
 
-    if all_completed && escrow.remaining_balance == 0 {
+    // Once every unit of value has left the contract, the escrow is finished
+    // regardless of whether some milestones were refunded rather than paid.
+    if escrow.remaining_balance == 0 {
         escrow.status = EscrowStatus::Completed;
     }
 
