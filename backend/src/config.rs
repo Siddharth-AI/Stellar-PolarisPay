@@ -44,8 +44,9 @@ impl AppConfig {
             validate_contract_id(&contract_id)?;
         }
 
+        // 0 means "start near the chain tip"; the indexer resolves it via RPC.
         let indexer_start_ledger = env::var("INDEXER_START_LEDGER")
-            .unwrap_or_else(|_| "1".to_string())
+            .unwrap_or_else(|_| "0".to_string())
             .parse()
             .context("INDEXER_START_LEDGER must be a ledger sequence number")?;
 

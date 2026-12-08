@@ -39,6 +39,8 @@ async fn main() -> anyhow::Result<()> {
             rpc_client,
             state.store.clone(),
             config.contract_id.clone(),
+            config.indexer_start_ledger,
+            config.indexer_poll_interval_secs,
         ));
         indexer.start();
     } else {
