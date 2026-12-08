@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -64,6 +65,8 @@ pub struct DisputeModel {
 pub struct EscrowStore {
     escrows: Arc<RwLock<HashMap<u64, EscrowModel>>>,
     disputes: Arc<RwLock<HashMap<u64, DisputeModel>>>,
+    latest_indexed_ledger: Arc<AtomicU32>,
+    events_processed: Arc<AtomicU64>,
 }
 
 impl EscrowStore {
@@ -118,5 +121,28 @@ impl EscrowStore {
     pub async fn get_dispute(&self, escrow_id: u64) -> Option<DisputeModel> {
         let map = self.disputes.read().await;
         map.get(&escrow_id).cloned()
+    }
+
+    pub async fn escrow_count(&self) -> usize {
+        self.escrows.read().await.len()
+    }
+
+    pub async fn dispute_count(&self) -> usize {
+        self.disputes.read().await.len()
+    }
+
+    /// Records progress for `/health` and `/metrics` consumers.
+    pub fn record_indexed_events(&self, ledger: u32, count: u64) {
+        self.latest_indexed_ledger
+            .fetch_max(ledger, Ordering::Relaxed);
+        self.events_processed.fetch_add(count, Ordering::Relaxed);
+    }
+
+    pub fn latest_indexed_ledger(&self) -> u32 {
+        self.latest_indexed_ledger.load(Ordering::Relaxed)
+    }
+
+    pub fn events_processed(&self) -> u64 {
+        self.events_processed.load(Ordering::Relaxed)
     }
 }

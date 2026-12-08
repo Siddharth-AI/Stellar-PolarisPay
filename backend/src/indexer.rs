@@ -34,11 +34,18 @@ impl EventIndexer {
                     .await
                 {
                     Ok(events) => {
+                        let event_count = events.len() as u64;
+                        let mut highest_ledger = 0u32;
                         for ev in events {
                             info!(event_id = %ev.id, ledger = %ev.ledger, "Processed Soroban contract event");
                             if ev.ledger as u32 >= start_ledger {
                                 start_ledger = ev.ledger as u32 + 1;
+                                highest_ledger = highest_ledger.max(ev.ledger as u32);
                             }
+                        }
+                        if event_count > 0 {
+                            self.store
+                                .record_indexed_events(highest_ledger, event_count);
                         }
                     }
                     Err(e) => {
