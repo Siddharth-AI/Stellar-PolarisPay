@@ -5,8 +5,22 @@ members = [
     "backend",
 ]
 
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Timmyjones1/Stellar-PolarisPay"
+rust-version = "1.78"
+
 [workspace.dependencies]
 soroban-sdk = "21.0.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"
+correctness = "deny"
 
 [profile.release]
 opt-level = "z"

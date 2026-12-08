@@ -1,13 +1,19 @@
 [package]
 name = "polaris-escrow"
-version = "0.1.0"
-edition = "2021"
-description = "Stellar PolarisPay Soroban milestone escrow and programmable disbursement contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Stellar PolarisPay Soroban milestone escrow and conditional disbursement contract"
 publish = false
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 doctest = false
+
+[lints]
+workspace = true
 
 [dependencies]
 soroban-sdk = { workspace = true }
