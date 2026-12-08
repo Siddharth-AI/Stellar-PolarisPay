@@ -1,0 +1,49 @@
+name: Feature request
+description: Propose a protocol, backend, or client improvement.
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For changes that affect funds, authorization, storage layout, or the public
+        contract interface, please describe the security implications.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Soroban contract
+        - Backend / indexer
+        - Web client
+        - Scripts / deployment
+        - Documentation
+        - CI / tooling
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user or protocol problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and compatibility impact
+      description: Authorization, storage migration, interface changes, or "none".
+    validations:
+      required: true

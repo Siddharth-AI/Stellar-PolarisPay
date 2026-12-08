@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Timmyjones1/Stellar-PolarisPay/security/advisories/new
+    about: Report security issues privately, never in a public issue.
+  - name: Stellar developer support
+    url: https://developers.stellar.org/docs
+    about: Questions about Stellar, Soroban, or SEP standards.
