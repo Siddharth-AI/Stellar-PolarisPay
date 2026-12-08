@@ -12,6 +12,7 @@ export interface EscrowItem {
   total_amount: number;
   remaining_balance: number;
   released_amount: number;
+  refunded_amount: number;
   status: "active" | "completed" | "disputed" | "refunded";
   milestones: Array<{
     index: number;
@@ -63,6 +64,9 @@ export function EscrowList({
         const percentReleased = Math.round(
           (escrow.released_amount / escrow.total_amount) * 100
         ) || 0;
+        const percentRefunded = Math.round(
+          (escrow.refunded_amount / escrow.total_amount) * 100
+        ) || 0;
         const isExpanded = expandedId === escrow.id;
 
         return (
@@ -70,7 +74,6 @@ export function EscrowList({
             key={escrow.id}
             className="bg-polaris-card border border-polaris-border rounded-2xl overflow-hidden transition shadow-lg hover:border-slate-700"
           >
-            {/* Header / Summary */}
             <div
               onClick={() => setExpandedId(isExpanded ? null : escrow.id)}
               className="p-5 cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -84,13 +87,7 @@ export function EscrowList({
                     {escrow.title}
                   </h3>
                   <span
-                    className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
-                      escrow.status === "completed"
-                        ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                        : escrow.status === "disputed"
-                        ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                        : "bg-sky-500/10 text-sky-400 border border-sky-500/20"
-                    }`}
+                    className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${getStatusClass(escrow.status)}`}
                   >
                     {escrow.status}
                   </span>
@@ -103,7 +100,6 @@ export function EscrowList({
                 </div>
               </div>
 
-              {/* Progress & Amount */}
               <div className="flex items-center gap-6">
                 <div className="w-32">
                   <div className="flex justify-between text-[11px] mb-1">
@@ -115,8 +111,12 @@ export function EscrowList({
                   </div>
                   <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
                     <div
-                      className="bg-gradient-to-r from-sky-400 to-indigo-500 h-full transition-all duration-500"
+                      className="bg-gradient-to-r from-emerald-400 to-emerald-500 h-full transition-all duration-500"
                       style={{ width: `${percentReleased}%` }}
+                    />
+                    <div
+                      className="bg-gradient-to-r from-rose-400 to-rose-500 h-full transition-all duration-500"
+                      style={{ width: `${percentRefunded}%` }}
                     />
                   </div>
                 </div>
@@ -132,7 +132,6 @@ export function EscrowList({
               </div>
             </div>
 
-            {/* Expandable Milestones Accordion */}
             {isExpanded && (
               <div className="border-t border-polaris-border bg-slate-950/40 p-5 space-y-4">
                 <div className="flex items-center justify-between">
@@ -166,13 +165,7 @@ export function EscrowList({
                       className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs gap-3"
                     >
                       <div className="flex items-center gap-3">
-                        {milestone.status === "approved" ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                        ) : milestone.status === "submitted" ? (
-                          <Clock className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
-                        ) : (
-                          <div className="w-4 h-4 rounded-full border border-slate-600 shrink-0" />
-                        )}
+                        {getMilestoneIcon(milestone.status)}
                         <div>
                           <div className="font-medium text-white">{milestone.description}</div>
                           {milestone.proof_hash && (
@@ -188,32 +181,7 @@ export function EscrowList({
                         <span className="font-bold text-white font-mono">
                           {formatAmount(milestone.amount)} USDC
                         </span>
-
-                        <div className="flex items-center gap-2">
-                          {milestone.status === "pending" && (
-                            <button
-                              onClick={() => onSubmitMilestone(escrow, milestone.index)}
-                              className="px-3 py-1 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20 hover:bg-sky-500/20 transition font-medium"
-                            >
-                              Submit Deliverable
-                            </button>
-                          )}
-
-                          {milestone.status === "submitted" && (
-                            <button
-                              onClick={() => onApproveMilestone(escrow, milestone.index)}
-                              className="px-3 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition font-medium"
-                            >
-                              Approve & Release
-                            </button>
-                          )}
-
-                          {milestone.status === "approved" && (
-                            <span className="text-[11px] text-emerald-400 font-mono font-medium">
-                              Paid On-Chain
-                            </span>
-                          )}
-                        </div>
+                        {getMilestoneActions(milestone)}
                       </div>
                     </div>
                   ))}
@@ -225,4 +193,86 @@ export function EscrowList({
       })}
     </div>
   );
+}
+
+function getStatusClass(status: string): string {
+  switch (status) {
+    case "completed":
+      return "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
+    case "disputed":
+      return "bg-rose-500/10 text-rose-400 border border-rose-500/20";
+    default:
+      return "bg-sky-500/10 text-sky-400 border border-sky-500/20";
+  }
+}
+
+function getMilestoneIcon(status: string): React.ReactNode {
+  switch (status) {
+    case "approved":
+      return <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />;
+    case "submitted":
+      return <Clock className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />;
+    case "refunded":
+      return <div className="w-4 h-4 rounded-full border border-rose-400 shrink-0" />;
+    default:
+      return <div className="w-4 h-4 rounded-full border border-slate-600 shrink-0" />;
+  }
+}
+
+function getMilestoneActions(milestone: {
+  index: number;
+  description: string;
+  amount: number;
+  deadline: number;
+  status: "pending" | "submitted" | "approved" | "refunded";
+  proof_hash?: string;
+}): React.ReactNode {
+  const { status } = milestone;
+  const buttons: React.ReactNode[] = [];
+
+  if (status === "pending") {
+    buttons.push(
+      <button
+        className="px-3 py-1 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20 hover:bg-sky-500/20 transition font-medium"
+      >
+        Submit Deliverable
+      </button>
+    );
+  }
+
+  if (status === "submitted") {
+    buttons.push(
+      <button
+        className="px-3 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition font-medium"
+      >
+        Approve & Release
+      </button>
+    );
+  }
+
+  if (status === "approved") {
+    buttons.push(
+      <span className="text-[11px] text-emerald-400 font-mono font-medium">
+        Paid On-Chain
+      </span>
+    );
+  }
+
+  if (status === "refunded") {
+    buttons.push(
+      <span className="text-[11px] text-rose-400 font-mono font-medium">
+        Refunded
+      </span>
+    );
+  }
+
+  if (status === "pending") {
+    buttons.push(
+      <span className="text-[11px] text-slate-500 font-mono font-medium">
+        Pending
+      </span>
+    );
+  }
+
+  return <>{buttons}</>;
 }

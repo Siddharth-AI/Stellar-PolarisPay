@@ -21,6 +21,7 @@ const INITIAL_ESCROWS: EscrowItem[] = [
     total_amount: 25_000_0000000,
     remaining_balance: 15_000_0000000,
     released_amount: 10_000_0000000,
+    refunded_amount: 0,
     status: "active",
     milestones: [
       {
@@ -57,6 +58,7 @@ const INITIAL_ESCROWS: EscrowItem[] = [
     total_amount: 12_000_0000000,
     remaining_balance: 0,
     released_amount: 12_000_0000000,
+    refunded_amount: 0,
     status: "completed",
     milestones: [
       {

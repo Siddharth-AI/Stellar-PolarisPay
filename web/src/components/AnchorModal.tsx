@@ -21,6 +21,8 @@ interface QuoteResponse {
   estimated_fee_usd: number;
   eta_seconds: number;
   sep24_interactive_url: string;
+  indicative?: boolean;
+  disclaimer?: string;
 }
 
 const SUPPORTED_CORRIDORS = [
@@ -32,7 +34,7 @@ const SUPPORTED_CORRIDORS = [
 
 export function AnchorModal({ isOpen, onClose, escrow }: AnchorModalProps) {
   const [destCurrency, setDestCurrency] = useState("NGN");
-  const [amount, setAmount] = useState("500");
+  const [amountStr, setAmountStr] = useState("500");
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -44,7 +46,7 @@ export function AnchorModal({ isOpen, onClose, escrow }: AnchorModalProps) {
       setIsLoading(true);
       try {
         const res = await fetch(
-          `${STELLAR_CONFIG.backendUrl}/api/v1/anchors/offramp-quote?source_asset=USDC&dest_currency=${destCurrency}&amount=${amount}`
+          `${STELLAR_CONFIG.backendUrl}/api/v1/anchors/quote?source_asset=USDC&dest_currency=${destCurrency}&amount=${amountStr}`
         );
         if (res.ok) {
           const data = await res.json();
@@ -62,9 +64,11 @@ export function AnchorModal({ isOpen, onClose, escrow }: AnchorModalProps) {
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [isOpen, destCurrency, amount]);
+  }, [isOpen, destCurrency, amountStr]);
 
   if (!isOpen || !escrow) return null;
+
+  const amount = parseFloat(amountStr) || 0;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -120,8 +124,8 @@ export function AnchorModal({ isOpen, onClose, escrow }: AnchorModalProps) {
                 type="number"
                 min="10"
                 step="10"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
                 className="w-full bg-slate-900 border border-polaris-border rounded-xl px-3 py-2 text-white font-mono text-sm focus:outline-none focus:border-indigo-500"
               />
               <span className="absolute right-3 top-2.5 text-xs text-slate-500 font-mono">
@@ -130,8 +134,7 @@ export function AnchorModal({ isOpen, onClose, escrow }: AnchorModalProps) {
             </div>
           </div>
 
-          {/* Quote Card */}
-          <div className="p-4 rounded-xl bg-slate-900 border border-polaris-border space-y-2">
+          {/* Quote Card */}<div className="p-4 rounded-xl bg-slate-900 border border-polaris-border space-y-2">
             <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center justify-between">
               <span>Anchor Real-Time Quote</span>
               {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />}
@@ -151,8 +154,16 @@ export function AnchorModal({ isOpen, onClose, escrow }: AnchorModalProps) {
                 </div>
                 <div className="flex justify-between items-center text-slate-300">
                   <span>Settlement Time:</span>
-                  <span className="text-emerald-400">~{quote.eta_seconds} seconds (Instant)</span>
+                  <span className="text-emerald-400">{~quote.eta_seconds} seconds (Instant)</span>
                 </div>
+                {quote.indicative && (
+                  <div className="border-t border-slate-800 pt-2 flex justify-between items-center text-sm">
+                    <span className="font-sans font-medium text-slate-200">Rate:</span>
+                    <span className="font-bold text-emerald-400 text-xs">
+                      {quote.disclaimer || "Indicative development rate"}
+                    </span>
+                  </div>
+                )}
                 <div className="border-t border-slate-800 pt-2 flex justify-between items-center text-sm">
                   <span className="font-sans font-medium text-slate-200">You Receive (Fiat):</span>
                   <span className="font-bold text-emerald-400 text-base">
@@ -195,4 +206,3 @@ export function AnchorModal({ isOpen, onClose, escrow }: AnchorModalProps) {
     </div>
   );
 }
-
