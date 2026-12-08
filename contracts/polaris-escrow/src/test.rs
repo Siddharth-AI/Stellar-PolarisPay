@@ -3,6 +3,7 @@
 #![allow(clippy::bool_assert_comparison)]
 
 use crate::{
+    errors::PolarisError,
     types::{EscrowStatus, MilestoneInput, MilestoneStatus},
     PolarisEscrowContract, PolarisEscrowContractClient,
 };
@@ -59,6 +60,27 @@ impl<'a> TestEnv<'a> {
             contractor,
             arbiter,
         }
+    }
+
+    fn milestone(&self, description: &str, amount: i128, deadline: u64) -> MilestoneInput {
+        MilestoneInput {
+            description: String::from_str(&self.env, description),
+            amount,
+            deadline,
+        }
+    }
+
+    fn create_single(&self, amount: i128, deadline: u64) -> u64 {
+        let mut milestones = Vec::new(&self.env);
+        milestones.push_back(self.milestone("Single deliverable", amount, deadline));
+        self.client.create_escrow(
+            &self.employer,
+            &self.contractor,
+            &self.arbiter,
+            &self.token_address,
+            &String::from_str(&self.env, "Test agreement"),
+            &milestones,
+        )
     }
 }
 
@@ -290,5 +312,258 @@ fn test_invariant_balance_preservation() {
     assert_eq!(
         t.token_client.balance(&t.contract_id),
         mid_escrow.remaining_balance
+    );
+}
+
+#[test]
+fn test_initialize_is_single_use_and_required() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, PolarisEscrowContract);
+    let client = PolarisEscrowContractClient::new(&env, &contract_id);
+
+    assert_eq!(
+        client.try_get_admin(),
+        Err(Ok(PolarisError::NotInitialized))
+    );
+
+    let admin = Address::generate(&env);
+    client.initialize(&admin);
+    assert_eq!(
+        client.try_initialize(&admin),
+        Err(Ok(PolarisError::AlreadyInitialized))
+    );
+}
+
+#[test]
+fn test_create_escrow_rejects_invalid_parties_and_inputs() {
+    let t = TestEnv::setup();
+    let title = String::from_str(&t.env, "Validation");
+    let mut milestones = Vec::new(&t.env);
+    milestones.push_back(t.milestone("Deliverable", 100, 1000));
+
+    // Client and contractor must be distinct.
+    assert_eq!(
+        t.client.try_create_escrow(
+            &t.employer,
+            &t.employer,
+            &t.arbiter,
+            &t.token_address,
+            &title,
+            &milestones,
+        ),
+        Err(Ok(PolarisError::InvalidParties))
+    );
+
+    // Arbiter must be independent of both parties.
+    assert_eq!(
+        t.client.try_create_escrow(
+            &t.employer,
+            &t.contractor,
+            &t.contractor,
+            &t.token_address,
+            &title,
+            &milestones,
+        ),
+        Err(Ok(PolarisError::InvalidParties))
+    );
+
+    // Empty titles are rejected.
+    assert_eq!(
+        t.client.try_create_escrow(
+            &t.employer,
+            &t.contractor,
+            &t.arbiter,
+            &t.token_address,
+            &String::from_str(&t.env, ""),
+            &milestones,
+        ),
+        Err(Ok(PolarisError::InvalidTitle))
+    );
+
+    // Zero milestones are rejected.
+    assert_eq!(
+        t.client.try_create_escrow(
+            &t.employer,
+            &t.contractor,
+            &t.arbiter,
+            &t.token_address,
+            &title,
+            &Vec::new(&t.env),
+        ),
+        Err(Ok(PolarisError::ZeroMilestones))
+    );
+}
+
+#[test]
+fn test_create_escrow_rejects_invalid_milestones() {
+    let t = TestEnv::setup();
+    let title = String::from_str(&t.env, "Validation");
+
+    let mut zero_amount = Vec::new(&t.env);
+    zero_amount.push_back(t.milestone("Free work", 0, 1000));
+    assert_eq!(
+        t.client.try_create_escrow(
+            &t.employer,
+            &t.contractor,
+            &t.arbiter,
+            &t.token_address,
+            &title,
+            &zero_amount,
+        ),
+        Err(Ok(PolarisError::InvalidAmount))
+    );
+
+    let mut past_deadline = Vec::new(&t.env);
+    past_deadline.push_back(t.milestone("Late", 100, 0));
+    assert_eq!(
+        t.client.try_create_escrow(
+            &t.employer,
+            &t.contractor,
+            &t.arbiter,
+            &t.token_address,
+            &title,
+            &past_deadline,
+        ),
+        Err(Ok(PolarisError::InvalidDeadline))
+    );
+
+    let mut empty_description = Vec::new(&t.env);
+    empty_description.push_back(t.milestone("", 100, 1000));
+    assert_eq!(
+        t.client.try_create_escrow(
+            &t.employer,
+            &t.contractor,
+            &t.arbiter,
+            &t.token_address,
+            &title,
+            &empty_description,
+        ),
+        Err(Ok(PolarisError::EmptyDescription))
+    );
+
+    let mut too_many = Vec::new(&t.env);
+    for i in 0..21u32 {
+        let description = String::from_str(&t.env, "Milestone");
+        too_many.push_back(MilestoneInput {
+            description,
+            amount: 10,
+            deadline: 1000 + i as u64,
+        });
+    }
+    assert_eq!(
+        t.client.try_create_escrow(
+            &t.employer,
+            &t.contractor,
+            &t.arbiter,
+            &t.token_address,
+            &title,
+            &too_many,
+        ),
+        Err(Ok(PolarisError::TooManyMilestones))
+    );
+}
+
+#[test]
+fn test_only_contractor_may_submit_and_only_client_may_approve() {
+    let t = TestEnv::setup();
+    let escrow_id = t.create_single(1000, 1000);
+    let proof = String::from_str(&t.env, "ipfs://proof");
+
+    assert_eq!(
+        t.client
+            .try_submit_milestone(&t.employer, &escrow_id, &0, &proof),
+        Err(Ok(PolarisError::Unauthorized)),
+        "client must not submit deliverables"
+    );
+    assert_eq!(
+        t.client
+            .try_submit_milestone(&t.arbiter, &escrow_id, &0, &proof),
+        Err(Ok(PolarisError::Unauthorized)),
+        "arbiter must not submit deliverables"
+    );
+
+    t.client.submit_milestone(&t.contractor, &escrow_id, &0, &proof);
+    assert_eq!(
+        t.client
+            .try_approve_milestone(&t.contractor, &escrow_id, &0),
+        Err(Ok(PolarisError::Unauthorized)),
+        "contractor must not approve their own work"
+    );
+}
+
+#[test]
+fn test_milestone_state_transitions_are_enforced() {
+    let t = TestEnv::setup();
+    // Two milestones keep the escrow Active after the first approval, so
+    // double-approval and resubmission paths can be exercised.
+    let mut milestones = Vec::new(&t.env);
+    milestones.push_back(t.milestone("First", 500, 1000));
+    milestones.push_back(t.milestone("Second", 500, 1000));
+    let escrow_id = t.client.create_escrow(
+        &t.employer,
+        &t.contractor,
+        &t.arbiter,
+        &t.token_address,
+        &String::from_str(&t.env, "Two milestone agreement"),
+        &milestones,
+    );
+    let proof = String::from_str(&t.env, "ipfs://proof");
+
+    // Pending milestones cannot be approved.
+    assert_eq!(
+        t.client
+            .try_approve_milestone(&t.employer, &escrow_id, &0),
+        Err(Ok(PolarisError::MilestoneNotSubmitted))
+    );
+
+    // Empty proofs are rejected.
+    assert_eq!(
+        t.client.try_submit_milestone(
+            &t.contractor,
+            &escrow_id,
+            &0,
+            &String::from_str(&t.env, ""),
+        ),
+        Err(Ok(PolarisError::EmptyProofHash))
+    );
+
+    // Unknown milestones are rejected.
+    assert_eq!(
+        t.client
+            .try_submit_milestone(&t.contractor, &escrow_id, &7, &proof),
+        Err(Ok(PolarisError::MilestoneNotFound))
+    );
+
+    t.client.submit_milestone(&t.contractor, &escrow_id, &0, &proof);
+    t.client.approve_milestone(&t.employer, &escrow_id, &0);
+
+    // Approved milestones cannot be approved twice or resubmitted.
+    assert_eq!(
+        t.client
+            .try_approve_milestone(&t.employer, &escrow_id, &0),
+        Err(Ok(PolarisError::MilestoneNotSubmitted))
+    );
+    assert_eq!(
+        t.client
+            .try_submit_milestone(&t.contractor, &escrow_id, &0, &proof),
+        Err(Ok(PolarisError::MilestoneAlreadyApproved))
+    );
+}
+
+#[test]
+fn test_submission_after_deadline_is_rejected() {
+    let t = TestEnv::setup();
+    let escrow_id = t.create_single(1000, 500);
+    t.env.ledger().set_timestamp(501);
+
+    assert_eq!(
+        t.client.try_submit_milestone(
+            &t.contractor,
+            &escrow_id,
+            &0,
+            &String::from_str(&t.env, "ipfs://late"),
+        ),
+        Err(Ok(PolarisError::DeadlinePassed))
     );
 }
