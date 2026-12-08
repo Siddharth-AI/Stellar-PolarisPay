@@ -1,9 +1,12 @@
-use crate::admin::is_paused;
+use crate::admin::{is_paused, require_initialized};
 use crate::errors::PolarisError;
 use crate::events::PolarisEvents;
 use crate::storage::{extend_persistent_ttl, DataKey};
 use crate::types::{DisputeRecord, Escrow, EscrowStatus};
 use soroban_sdk::{token, Address, Env, String};
+
+/// Maximum accepted length for a human-readable dispute reason.
+const MAX_REASON_LEN: u32 = 512;
 
 pub fn raise_dispute(
     env: &Env,
@@ -11,10 +14,15 @@ pub fn raise_dispute(
     escrow_id: u64,
     reason: &String,
 ) -> Result<(), PolarisError> {
+    require_initialized(env)?;
     if is_paused(env) {
         return Err(PolarisError::ContractPaused);
     }
     caller.require_auth();
+
+    if reason.is_empty() || reason.len() > MAX_REASON_LEN {
+        return Err(PolarisError::EmptyReason);
+    }
 
     let escrow_key = DataKey::Escrow(escrow_id);
     let mut escrow: Escrow = env
@@ -26,8 +34,10 @@ pub fn raise_dispute(
     if *caller != escrow.client && *caller != escrow.contractor {
         return Err(PolarisError::Unauthorized);
     }
-    if escrow.status != EscrowStatus::Active {
-        return Err(PolarisError::EscrowAlreadyCompleted);
+    match escrow.status {
+        EscrowStatus::Active => {}
+        EscrowStatus::Disputed => return Err(PolarisError::EscrowInDispute),
+        _ => return Err(PolarisError::EscrowAlreadyCompleted),
     }
 
     escrow.status = EscrowStatus::Disputed;
@@ -62,10 +72,10 @@ pub fn resolve_dispute(
     client_payout: i128,
     contractor_payout: i128,
 ) -> Result<(), PolarisError> {
+    require_initialized(env)?;
     if is_paused(env) {
         return Err(PolarisError::ContractPaused);
     }
-    arbiter.require_auth();
 
     let escrow_key = DataKey::Escrow(escrow_id);
     let mut escrow: Escrow = env
@@ -77,8 +87,15 @@ pub fn resolve_dispute(
     if escrow.arbiter != *arbiter {
         return Err(PolarisError::Unauthorized);
     }
+    // Only authenticate the arbiter after confirming this escrow actually
+    // names them, so unrelated accounts are never asked to sign.
+    arbiter.require_auth();
+
     if escrow.status != EscrowStatus::Disputed {
         return Err(PolarisError::EscrowNotInDispute);
+    }
+    if client_payout < 0 || contractor_payout < 0 {
+        return Err(PolarisError::InvalidDisputeDistribution);
     }
 
     let total_payout = client_payout

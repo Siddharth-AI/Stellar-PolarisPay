@@ -31,7 +31,21 @@ pub fn set_paused(env: &Env, paused: bool) -> Result<(), PolarisError> {
     Ok(())
 }
 
+/// Rejects calls made before [`initialize`] has stored an admin.
+///
+/// Without this guard every operation would silently proceed against an
+/// uninitialized contract, which makes misconfigured deployments harder to
+/// detect and leaves escrow counters outside admin oversight.
+pub fn require_initialized(env: &Env) -> Result<(), PolarisError> {
+    if env.storage().instance().has(&DataKey::Admin) {
+        Ok(())
+    } else {
+        Err(PolarisError::NotInitialized)
+    }
+}
+
 pub fn get_admin(env: &Env) -> Result<Address, PolarisError> {
+    extend_instance_ttl(env);
     env.storage()
         .instance()
         .get(&DataKey::Admin)

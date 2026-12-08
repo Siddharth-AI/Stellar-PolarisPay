@@ -24,4 +24,12 @@ pub enum PolarisError {
     ArbiterRequired = 18,
     MathOverflow = 19,
     InvalidToken = 20,
+    InvalidParties = 21,
+    InvalidTitle = 22,
+    TooManyMilestones = 23,
+    InvalidDeadline = 24,
+    MilestoneAlreadyRefunded = 25,
+    EmptyDescription = 26,
+    EmptyProofHash = 27,
+    EmptyReason = 28,
 }

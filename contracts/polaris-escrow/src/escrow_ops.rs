@@ -1,9 +1,19 @@
-use crate::admin::is_paused;
+use crate::admin::{is_paused, require_initialized};
 use crate::errors::PolarisError;
 use crate::events::PolarisEvents;
 use crate::storage::{extend_instance_ttl, extend_persistent_ttl, DataKey};
 use crate::types::{Escrow, EscrowStatus, Milestone, MilestoneInput, MilestoneStatus};
 use soroban_sdk::{token, Address, Env, String, Vec};
+
+/// Upper bound on milestones per escrow. Keeps state size and the release loop
+/// bounded so a single transaction cannot exceed Soroban resource limits.
+pub const MAX_MILESTONES: u32 = 20;
+
+/// Maximum title length in bytes.
+pub const MAX_TITLE_LEN: u32 = 128;
+
+/// Maximum milestone description length in bytes.
+pub const MAX_DESCRIPTION_LEN: u32 = 256;
 
 pub fn create_escrow(
     env: &Env,
@@ -14,13 +24,26 @@ pub fn create_escrow(
     title: &String,
     milestones: &Vec<MilestoneInput>,
 ) -> Result<u64, PolarisError> {
+    require_initialized(env)?;
     if is_paused(env) {
         return Err(PolarisError::ContractPaused);
     }
     client.require_auth();
 
+    if client == contractor || client == arbiter || contractor == arbiter {
+        return Err(PolarisError::InvalidParties);
+    }
+    if token == &env.current_contract_address() {
+        return Err(PolarisError::InvalidToken);
+    }
+    if title.is_empty() || title.len() > MAX_TITLE_LEN {
+        return Err(PolarisError::InvalidTitle);
+    }
     if milestones.is_empty() {
         return Err(PolarisError::ZeroMilestones);
+    }
+    if milestones.len() > MAX_MILESTONES {
+        return Err(PolarisError::TooManyMilestones);
     }
 
     let mut total_amount: i128 = 0;
@@ -30,6 +53,12 @@ pub fn create_escrow(
     for (i, m) in milestones.iter().enumerate() {
         if m.amount <= 0 {
             return Err(PolarisError::InvalidAmount);
+        }
+        if m.deadline <= now {
+            return Err(PolarisError::InvalidDeadline);
+        }
+        if m.description.is_empty() || m.description.len() > MAX_DESCRIPTION_LEN {
+            return Err(PolarisError::EmptyDescription);
         }
         total_amount = total_amount
             .checked_add(m.amount)

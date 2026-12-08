@@ -1,4 +1,4 @@
-use crate::admin::is_paused;
+use crate::admin::{is_paused, require_initialized};
 use crate::errors::PolarisError;
 use crate::events::PolarisEvents;
 use crate::storage::{extend_persistent_ttl, DataKey};
@@ -10,6 +10,7 @@ pub fn claim_timeout_refund(
     client: &Address,
     escrow_id: u64,
 ) -> Result<(), PolarisError> {
+    require_initialized(env)?;
     if is_paused(env) {
         return Err(PolarisError::ContractPaused);
     }
@@ -25,8 +26,10 @@ pub fn claim_timeout_refund(
     if escrow.client != *client {
         return Err(PolarisError::Unauthorized);
     }
-    if escrow.status != EscrowStatus::Active {
-        return Err(PolarisError::EscrowAlreadyCompleted);
+    match escrow.status {
+        EscrowStatus::Active => {}
+        EscrowStatus::Disputed => return Err(PolarisError::EscrowInDispute),
+        _ => return Err(PolarisError::EscrowAlreadyCompleted),
     }
 
     let now = env.ledger().timestamp();
