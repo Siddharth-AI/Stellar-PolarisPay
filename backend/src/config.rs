@@ -27,8 +27,8 @@ impl AppConfig {
             .context("PORT must be a valid u16")?;
 
         let host = env::var("HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
-        let rpc_url =
-            env::var("STELLAR_RPC_URL").unwrap_or_else(|_| "https://soroban-testnet.stellar.org".to_string());
+        let rpc_url = env::var("STELLAR_RPC_URL")
+            .unwrap_or_else(|_| "https://soroban-testnet.stellar.org".to_string());
         let parsed_rpc = reqwest::Url::parse(&rpc_url)
             .with_context(|| format!("STELLAR_RPC_URL is not a valid URL: {rpc_url}"))?;
         if !matches!(parsed_rpc.scheme(), "http" | "https") {
@@ -38,9 +38,7 @@ impl AppConfig {
         let contract_id = env::var("POLARIS_CONTRACT_ID").unwrap_or_default();
         let indexer_enabled = parse_bool(env::var("INDEXER_ENABLED").ok().as_deref(), true)?;
 
-        if indexer_enabled {
-            validate_contract_id(&contract_id)?;
-        } else if !contract_id.is_empty() {
+        if indexer_enabled || !contract_id.is_empty() {
             validate_contract_id(&contract_id)?;
         }
 

@@ -16,9 +16,6 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/escrows/:id/milestones",
             get(milestones::list_milestones),
         )
-        .route(
-            "/api/v1/anchors/quote",
-            get(anchors::get_offramp_quote),
-        )
+        .route("/api/v1/anchors/quote", get(anchors::get_offramp_quote))
         .with_state(state)
 }

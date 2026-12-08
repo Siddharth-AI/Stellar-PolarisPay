@@ -1,9 +1,6 @@
 use axum::http::{header, HeaderValue, Method};
 use polaris_backend::{
-    app::build_router,
-    config::AppConfig,
-    indexer::EventIndexer,
-    rpc_client::SorobanRpcClient,
+    app::build_router, config::AppConfig, indexer::EventIndexer, rpc_client::SorobanRpcClient,
     state::AppState,
 };
 use std::net::SocketAddr;

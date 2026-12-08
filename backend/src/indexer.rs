@@ -45,9 +45,7 @@ impl EventIndexer {
 
             let mut start_ledger = if self.start_ledger == 0 {
                 match self.rpc_client.get_latest_ledger().await {
-                    Ok(latest) => latest
-                        .saturating_sub(DEFAULT_LOOKBACK_LEDGERS)
-                        .max(1),
+                    Ok(latest) => latest.saturating_sub(DEFAULT_LOOKBACK_LEDGERS).max(1),
                     Err(error) => {
                         warn!(
                             error = %error,

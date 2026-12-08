@@ -35,7 +35,9 @@ pub async fn get_offramp_quote(
     Query(query): Query<OffRampQuoteQuery>,
 ) -> ApiResult<Json<serde_json::Value>> {
     if !query.amount.is_finite() || query.amount <= 0.0 {
-        return Err(ApiError::bad_request("amount must be a finite positive number"));
+        return Err(ApiError::bad_request(
+            "amount must be a finite positive number",
+        ));
     }
     if query.source_asset.trim().is_empty() {
         return Err(ApiError::bad_request("source_asset is required"));
