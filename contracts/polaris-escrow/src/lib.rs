@@ -9,7 +9,6 @@ pub mod interface;
 pub mod milestone_ops;
 pub mod refund_ops;
 pub mod storage;
-pub mod streaming;
 pub mod types;
 
 #[cfg(test)]
