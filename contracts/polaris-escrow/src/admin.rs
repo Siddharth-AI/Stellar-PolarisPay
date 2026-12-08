@@ -1,7 +1,7 @@
 use crate::errors::PolarisError;
 use crate::events::PolarisEvents;
 use crate::storage::{extend_instance_ttl, DataKey};
-use soroban_sdk::{Address, Env};
+use soroban_sdk::{Address, Env, String};
 
 pub fn initialize(env: &Env, admin: &Address) -> Result<(), PolarisError> {
     if env.storage().instance().has(&DataKey::Admin) {
@@ -19,15 +19,31 @@ pub fn initialize(env: &Env, admin: &Address) -> Result<(), PolarisError> {
 }
 
 pub fn set_paused(env: &Env, paused: bool) -> Result<(), PolarisError> {
-    let admin: Address = env
-        .storage()
-        .instance()
-        .get(&DataKey::Admin)
-        .ok_or(PolarisError::NotInitialized)?;
+    let admin: Address = get_admin(env)?;
     admin.require_auth();
 
     env.storage().instance().set(&DataKey::Paused, &paused);
     extend_instance_ttl(env);
+    PolarisEvents::pause_changed(env, &admin, paused);
+    Ok(())
+}
+
+/// Rotates the contract administrator.
+///
+/// Escrowed funds are never controlled by the admin, so rotation cannot be
+/// used to redirect balances: it only transfers the power to pause the protocol
+/// and to perform future rotations.
+pub fn transfer_admin(env: &Env, new_admin: &Address) -> Result<(), PolarisError> {
+    let admin = get_admin(env)?;
+    admin.require_auth();
+
+    if admin == *new_admin {
+        return Err(PolarisError::Unauthorized);
+    }
+
+    env.storage().instance().set(&DataKey::Admin, new_admin);
+    extend_instance_ttl(env);
+    PolarisEvents::admin_transferred(env, &admin, new_admin);
     Ok(())
 }
 
@@ -53,8 +69,14 @@ pub fn get_admin(env: &Env) -> Result<Address, PolarisError> {
 }
 
 pub fn is_paused(env: &Env) -> bool {
+    extend_instance_ttl(env);
     env.storage()
         .instance()
         .get(&DataKey::Paused)
         .unwrap_or(false)
+}
+
+/// Returns the deployed contract crate version.
+pub fn version(env: &Env) -> String {
+    String::from_str(env, env!("CARGO_PKG_VERSION"))
 }

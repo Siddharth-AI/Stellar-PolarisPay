@@ -71,4 +71,16 @@ impl PolarisEvents {
         env.events()
             .publish((symbol_short!("refund"), escrow_id, client.clone()), amount);
     }
+
+    pub fn pause_changed(env: &Env, admin: &Address, paused: bool) {
+        env.events()
+            .publish((symbol_short!("paused"), admin.clone()), paused);
+    }
+
+    pub fn admin_transferred(env: &Env, old_admin: &Address, new_admin: &Address) {
+        env.events().publish(
+            (symbol_short!("adm_xfer"), old_admin.clone()),
+            new_admin.clone(),
+        );
+    }
 }

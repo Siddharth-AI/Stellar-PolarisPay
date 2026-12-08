@@ -5,8 +5,12 @@ use soroban_sdk::{Address, Env, String, Vec};
 pub trait PolarisEscrowTrait {
     fn initialize(env: Env, admin: Address) -> Result<(), PolarisError>;
     fn set_paused(env: Env, paused: bool) -> Result<(), PolarisError>;
+    fn transfer_admin(env: Env, new_admin: Address) -> Result<(), PolarisError>;
     fn get_admin(env: Env) -> Result<Address, PolarisError>;
     fn is_paused(env: Env) -> bool;
+
+    /// Returns the deployed contract version (crate version at build time).
+    fn version(env: Env) -> String;
 
     fn create_escrow(
         env: Env,

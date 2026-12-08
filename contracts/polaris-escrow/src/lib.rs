@@ -33,12 +33,20 @@ impl PolarisEscrowTrait for PolarisEscrowContract {
         admin::set_paused(&env, paused)
     }
 
+    fn transfer_admin(env: Env, new_admin: Address) -> Result<(), PolarisError> {
+        admin::transfer_admin(&env, &new_admin)
+    }
+
     fn get_admin(env: Env) -> Result<Address, PolarisError> {
         admin::get_admin(&env)
     }
 
     fn is_paused(env: Env) -> bool {
         admin::is_paused(&env)
+    }
+
+    fn version(env: Env) -> String {
+        admin::version(&env)
     }
 
     fn create_escrow(
