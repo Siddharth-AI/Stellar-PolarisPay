@@ -1,192 +1,143 @@
-# 🌟 Stellar PolarisPay
+# Stellar PolarisPay
 
 [![Contracts CI](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/contracts.yml/badge.svg)](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/contracts.yml)
-[![Lint & Clippy](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/lint.yml/badge.svg)](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/lint.yml)
-[![Security Audit](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/audit.yml/badge.svg)](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/audit.yml)
+[![Lint & Format](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/lint.yml/badge.svg)](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/lint.yml)
 [![Web CI](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/web.yml/badge.svg)](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/web.yml)
-[![Stellar Network](https://img.shields.io/badge/Stellar-Testnet-blue.svg)](https://stellar.org)
+[![PR Malware & Supply-Chain Protection](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/pr-security.yml/badge.svg)](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/pr-security.yml)
+[![CodeQL SAST](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/codeql.yml/badge.svg)](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/codeql.yml)
+[![Security Audit](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/audit.yml/badge.svg)](https://github.com/Timmyjones1/Stellar-PolarisPay/actions/workflows/audit.yml)
 [![Soroban SDK](https://img.shields.io/badge/Soroban%20SDK-v21.0.0-orange.svg)](https://soroban.stellar.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-> **Production-grade, non-custodial milestone escrow and streaming disbursement protocol built 100% natively on Stellar and Soroban.**
+Non-custodial, milestone-governed stablecoin escrow protocol built natively on **Stellar** and **Soroban** with a Rust/Axum read API, Soroban RPC event indexer, and Next.js client.
+
+> **Experimental software:** `polaris-escrow` targets Stellar Testnet and has not undergone a third-party audit. See [SECURITY.md](SECURITY.md) and [docs/REAL_VS_MOCKED.md](docs/REAL_VS_MOCKED.md) before deploying or evaluating components.
 
 ---
 
-## 🎯 Product Overview
+## Architecture
 
-For cross-border organizations and global contractors, traditional freelance platforms charge 10%–20% in intermediary fees, hold funds in opaque bank reserves for weeks, and penalize international talent with costly wire transfer delays and FX markups. **Stellar PolarisPay** enables clients to deposit stablecoins into autonomous Soroban smart contracts that release payments conditionally upon cryptographic proof of milestone completion. 
+| Component | Path | Stack | Responsibility |
+| :--- | :--- | :--- | :--- |
+| **Escrow Contract** | [`contracts/polaris-escrow`](contracts/polaris-escrow) | Rust `#![no_std]`, Soroban SDK 21 | Holds SEP-41 SAC tokens, enforces milestone transitions, disputes, and timeout refunds. |
+| **Backend & Indexer** | [`backend`](backend) | Rust, Axum 0.7, Tokio, Reqwest | Polls Soroban `getEvents`, serves escrow/milestone/quote REST routes, and exposes `/health` & `/metrics`. |
+| **Web Client** | [`web`](web) | Next.js 14, TypeScript, Tailwind CSS | Dashboard UI, Freighter wallet hook, escrow creation/dispute/milestone modals, and anchor quote preview. |
+| **Automation** | [`scripts`](scripts) | Bash, PowerShell, `stellar-cli` | Testnet identity setup, WASM build/deploy, seeding, and smoke checks. |
 
-By leveraging **Stellar's ~3.8s finality**, **sub-cent fees ($0.00001)**, **native Stellar Asset Contracts (USDC)**, and **direct SEP-24 / SEP-6 anchor corridors**, PolarisPay empowers contractors in emerging economies to earn, verify, and off-ramp directly into local banking and mobile money rails without custodial intermediaries.
-
----
-
-## 🏗️ Monorepo Architecture
-
-```
-Stellar-PolarisPay/
-├── contracts/
-│   └── polaris-escrow/         # Rust Soroban smart contract (#![no_std], WASM target)
-│       ├── src/
-│       │   ├── lib.rs          # Contract entrypoint and Soroban dispatch
-│       │   ├── interface.rs    # PolarisPay protocol interface trait
-│       │   ├── storage.rs      # Persistent/Instance storage keys & TTL extension
-│       │   ├── errors.rs       # Strongly-typed error codes
-│       │   ├── events.rs       # Structured Soroban event topics
-│       │   ├── escrow_ops.rs   # Deposit & escrow initialization logic
-│       │   ├── milestone_ops.rs# Milestone delivery & release workflows
-│       │   ├── dispute_ops.rs  # Multi-party dispute escalation & arbitration
-│       │   ├── refund_ops.rs   # Deadline timeout refunds
-│       │   ├── streaming.rs    # Continuous stream vesting calculations
-│       │   └── admin.rs        # Contract admin & governance functions
-│       └── test_snapshots/     # Ledger state execution snapshots
-├── backend/                    # High-performance Rust Axum service
-│   ├── src/
-│   │   ├── main.rs             # Axum HTTP server & graceful shutdown
-│   │   ├── rpc_client.rs       # Soroban RPC client (simulation & getEvents)
-│   │   ├── store.rs            # Thread-safe in-memory cache with RwLock
-│   │   ├── auth.rs             # SEP-10 challenge transaction validator
-│   │   └── routes/             # REST API endpoints (escrows, milestones, anchors)
-│   └── tests/                  # Integration tests for API endpoints
-├── web/                        # Next.js 14 App Router Thin Client (TypeScript)
-│   ├── src/
-│   │   ├── app/                # App router layout & dashboard pages
-│   │   ├── components/         # Modals, Tx simulation preview, metrics, escrow cards
-│   │   ├── hooks/              # Freighter & Stellar Wallets Kit adapter
-│   │   └── config/             # Stellar testnet & RPC constants
-│   └── tailwind.config.js      # Custom theme & responsive styling
-├── scripts/                    # Automation & deployment toolchain
-│   ├── build-contracts.sh      # Compiles & optimizes WASM via stellar-cli
-│   ├── deploy.sh               # Deploys contract to Stellar Testnet
-│   ├── seed-data.sh            # Populates testnet with realistic escrow scenarios
-│   ├── smoke-test.sh           # End-to-end integration test runner
-│   ├── deployed-contracts.json # Recorded testnet contract identifiers
-│   └── deploy.ps1              # Cross-platform Windows PowerShell deployer
-├── docs/
-│   ├── ARCHITECTURE.md         # Full architectural design & data flow
-│   ├── SECURITY_THREAT_MODEL.md# Threat model, attack vectors & mitigations
-│   ├── DEMO_SCRIPT.md          # 3-minute hackathon demo script
-│   └── REAL_VS_MOCKED.md       # Transparency matrix: real vs mocked behavior
-└── .github/workflows/          # CI workflows (fmt, clippy, audit, tests, web)
-```
+Deep-dive design diagrams and threat models live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/SECURITY_THREAT_MODEL.md](docs/SECURITY_THREAT_MODEL.md).
 
 ---
 
-## ⚡ Core Technical Advantages on Stellar
+## Smart Contract (`polaris-escrow`)
 
-| Capability | Stellar PolarisPay Implementation | Traditional Web3 / EVM Escrows |
-| :--- | :--- | :--- |
-| **Settlement Speed** | **~3.8 seconds** ledger close finality | 15s to 15+ minutes with reorg risks |
-| **Transaction Fees** | **< $0.00001** (100 stroops per operation) | $2.00 – $45.00 volatile gas fees |
-| **Asset Standard** | **SEP-41 Stellar Asset Contract (SAC)** | ERC-20 with unlimited approval vulnerabilities |
-| **Fiat Off-Ramp** | **Direct SEP-24 / SEP-6 Anchors** (NGN, BRL, KES, EUR) | Requires centralized exchanges & P2P transfers |
-| **Storage Lifecycle** | **Instance + Persistent Storage with TTL Extension** | Unbounded state bloat & permanent rent costs |
-| **Auth Architecture** | **Cryptographic `require_auth` & Custom Accounts** | `msg.sender` spoofing & custodial admin keys |
+All token transfers use `soroban_sdk::token::Client` (SEP-41 Stellar Asset Contracts) and enforce `Address::require_auth()` with `unsafe_code = "forbid"` at the workspace root.
+
+| Category | Entrypoints |
+| :--- | :--- |
+| **Lifecycle** | `create_escrow`, `submit_milestone`, `approve_milestone` |
+| **Disputes & Refunds** | `raise_dispute`, `resolve_dispute`, `claim_timeout_refund` |
+| **Admin & Safety** | `initialize`, `set_paused`, `transfer_admin`, `get_admin`, `is_paused`, `version` |
+| **Queries** | `get_escrow`, `get_dispute`, `get_escrow_count` |
+
+**Core Invariants**
+- **Balance preservation:** `released_amount + refunded_amount + remaining_balance == total_amount` on every transition.
+- **Bounded execution:** Up to `20` milestones per escrow (`MAX_MILESTONES`), bounded title/description/proof/reason lengths, and `checked_*` arithmetic.
+- **Archival protection:** Instance and persistent storage entries automatically call `extend_ttl` on reads and writes.
+- **Role isolation:** Only `client` approves or claims timeout refunds; only `contractor` submits proof; only the escrow's designated `arbiter` resolves disputes; `admin` cannot move escrowed funds.
 
 ---
 
-## 🚀 One-Command Quickstart
+## Backend REST API (`polaris-backend`)
+
+| Method & Path | Description |
+| :--- | :--- |
+| `GET /health` | Service status, version, uptime, and indexer ledger/event counters. |
+| `GET /metrics` | Prometheus metrics (`polaris_escrows_total`, `polaris_disputes_total`, `polaris_events_processed_total`, `polaris_latest_indexed_ledger`, `polaris_uptime_seconds`). |
+| `GET /api/v1/escrows` | List cached escrows ordered by ID. |
+| `GET /api/v1/escrows/:id` | Fetch a single escrow by ID. |
+| `GET /api/v1/escrows/:id/milestones` | List milestones for an escrow. |
+| `GET /api/v1/anchors/quote` | Indicative fiat off-ramp quote (`?source_asset=USDC&dest_currency=NGN\|BRL\|KES\|EUR&amount=500`). |
+
+Configure via `backend/.env.example` (`POLARIS_CONTRACT_ID` is required when `INDEXER_ENABLED=true`).
+
+---
+
+## Quickstart
 
 ### Prerequisites
-- [Rust](https://rustup.rs/) (v1.78+) with target `wasm32-unknown-unknown`
-- [Node.js](https://nodejs.org/) (v20+)
-- [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli) (`cargo install --locked stellar-cli --features opt`)
-- [Freighter Wallet](https://www.freighter.app/) extension
+- [Rust](https://rustup.rs/) `1.78+` with `wasm32-unknown-unknown` target
+- [Node.js](https://nodejs.org/) `20+`
+- [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli) (for contract deployment scripts)
+- [Freighter](https://www.freighter.app/) browser extension (optional for UI interaction)
 
-### 1. Clone & Setup
+### Run Locally
+
 ```bash
 git clone https://github.com/Timmyjones1/Stellar-PolarisPay.git
 cd Stellar-PolarisPay
-```
 
-### 2. Build & Test Smart Contracts
-```bash
-# Run unit & property tests
-cargo test --package polaris-escrow
+# 1. Test contracts and backend
+cargo test --workspace
 
-# Compile optimized WASM target
+# 2. Build optimized Soroban WASM
 cargo build --package polaris-escrow --target wasm32-unknown-unknown --release
-```
 
-### 3. Deploy to Stellar Testnet
-```bash
-# Generate keypair & fund via Friendbot
-./scripts/setup-identities.sh
+# 3. Configure and start backend (listening on http://localhost:8080)
+cp backend/.env.example backend/.env
+# Set POLARIS_CONTRACT_ID or INDEXER_ENABLED=false for local API-only runs
+cargo run --package polaris-backend
 
-# Deploy polaris-escrow to Stellar Testnet
-./scripts/deploy.sh
-```
-*(On Windows PowerShell: `.\scripts\deploy.ps1`)*
-
-### 4. Start Off-chain Rust Backend
-```bash
-cd backend
-cargo run
-# Server listening on http://localhost:8080
-```
-
-### 5. Launch Web Frontend
-```bash
-cd ../web
-npm install --legacy-peer-deps
+# 4. Install and start web client (listening on http://localhost:3000)
+cd web
+cp .env.example .env.local
+npm ci --ignore-scripts --legacy-peer-deps
 npm run dev
-# Open http://localhost:3000 in your browser
 ```
 
----
-
-## 🧪 Verification & Test Suite
-
-The project enforces strict unit, fuzz, and invariant testing:
+<details>
+<summary>Testnet deployment & Makefile shortcuts</summary>
 
 ```bash
-# Run contract test suite
-cargo test --package polaris-escrow
+# Deploy to Stellar Testnet (Bash / PowerShell)
+./scripts/setup-identities.sh
+./scripts/deploy.sh        # or .\scripts\deploy.ps1 on Windows
 
-# Output:
-# running 6 tests
-# test streaming::tests::test_vesting_math ... ok
-# test test::test_initialize_and_admin ... ok
-# test test::test_dispute_resolution_workflow ... ok
-# test test::test_invariant_balance_preservation ... ok
-# test test::test_timeout_refund_after_deadline ... ok
-# test test::test_create_and_complete_escrow_lifecycle ... ok
-# test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+# Makefile targets
+make check                 # fmt-check, clippy, cargo test, web typecheck/lint/build
+make test-contract         # polaris-escrow tests only
+make test-backend          # polaris-backend tests only
+make build-wasm            # release WASM build
 ```
+
+Configured Testnet contract references are tracked in [`scripts/deployed-contracts.json`](scripts/deployed-contracts.json).
+
+</details>
+
+---
+
+## Verification & PR Security
+
+Run all local quality and security checks before opening a PR:
 
 ```bash
-# Run backend API tests
-cargo test --package polaris-backend
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
+python .github/scripts/pr_malware_scan.py --all
+cd web && npx tsc --noEmit
 ```
 
----
-
-## 🔐 Security & Threat Mitigation
-
-PolarisPay enforces defense-in-depth principles:
-- **Balance Preservation Invariant**: Contract tokens locked $\ge \sum \text{remaining milestones}$.
-- **Storage Expiration Prevention**: Automatic `extend_ttl` on every state read/write.
-- **Oracle & Price Safety**: Escrows denominate values in native SAC stablecoins, removing oracle flash-loan manipulation vectors.
-- **Strict Authorization**: `client.require_auth()` for deposits and milestone approvals; `contractor.require_auth()` for deliverable submissions.
-- **Audit Documentation**: See [`docs/SECURITY_THREAT_MODEL.md`](docs/SECURITY_THREAT_MODEL.md) for detailed attack tree analysis.
+Every pull request is gated by **branch protection**, **`CODEOWNERS` review** on sensitive paths, **external fork workflow approval**, **CodeQL SAST**, **`cargo-deny`** source/ban checks, **GitHub Dependency Review**, **`npm audit`** regression checks, and a **pre-execution static malware & Trojan Source scanner**.
 
 ---
 
-## 📜 Testnet Contract Addresses
+## Documentation & Contributing
 
-| Contract Name | Network | Contract ID | Explorer Link |
-| :--- | :---: | :--- | :--- |
-| **PolarisPay Escrow** | Testnet | `CAY4567PO7ARISPAYESCROWTESTNETXXXXXXXXXXXXX` | [View on Stellar Expert](https://stellar.expert/explorer/testnet) |
-| **Mock USDC (SEP-41)** | Testnet | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWESCUSDC2026TESTNET` | [View on Stellar Expert](https://stellar.expert/explorer/testnet) |
+- [System Architecture](docs/ARCHITECTURE.md) — Data flow, Soroban storage lifecycle, and component design.
+- [Security Threat Model](docs/SECURITY_THREAT_MODEL.md) — Attack vectors (`THR-01`–`THR-08`) and mitigations.
+- [Real vs. Mocked Matrix](docs/REAL_VS_MOCKED.md) — Honest status of on-chain vs. mocked/indicative subsystems.
+- [Contributing Guide](CONTRIBUTING.md) & [Security Policy](SECURITY.md) — PR workflow, coding standards, and vulnerability disclosure.
 
----
+## License
 
-## 📚 Documentation
-- [System Architecture Specification](docs/ARCHITECTURE.md)
-- [Security Threat Model & Mitigations](docs/SECURITY_THREAT_MODEL.md)
-- [3-Minute Hackathon Demo Script](docs/DEMO_SCRIPT.md)
-- [Real vs Mocked Implementation Matrix](docs/REAL_VS_MOCKED.md)
-
----
-
-## 📄 License
-This project is licensed under the [MIT License](LICENSE) or [Apache-2.0 License](LICENSE-APACHE).
+Licensed under the [MIT License](LICENSE).
