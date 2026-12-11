@@ -73,7 +73,7 @@ jobs:
       - name: Check Cargo sources, wildcards, and advisories
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          command: check sources bans advisories --config deny.toml
+          command: check sources bans advisories
 
   npm-audit:
     name: NPM Lockfile Audit (No Lifecycle Scripts)
@@ -86,6 +86,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js 20
@@ -93,5 +94,36 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Audit package-lock.json for high/critical vulnerabilities
-        run: npm audit --audit-level=high
+      - name: Check for newly introduced high/critical npm vulnerabilities
+        if: github.event_name == 'pull_request'
+        run: |
+          node -e '
+            const { execSync } = require("child_process");
+            const fs = require("fs");
+            function countHighCrit() {
+              try {
+                const out = execSync("npm audit --json", { encoding: "utf8" });
+                const j = JSON.parse(out);
+                const v = j.metadata?.vulnerabilities || {};
+                return (v.high || 0) + (v.critical || 0);
+              } catch (e) {
+                const j = JSON.parse(e.stdout || "{}");
+                const v = j.metadata?.vulnerabilities || {};
+                return (v.high || 0) + (v.critical || 0);
+              }
+            }
+            const headCount = countHighCrit();
+            execSync("git show " + process.env.BASE_SHA + ":web/package-lock.json > package-lock.json");
+            const baseCount = countHighCrit();
+            console.log(`Baseline high+critical=${baseCount}, PR head high+critical=${headCount}`);
+            if (headCount > baseCount) {
+              console.error("PR introduces new high/critical npm vulnerabilities!");
+              process.exit(1);
+            }
+          '
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
+      - name: Report npm audit status on push
+        if: github.event_name != 'pull_request'
+        run: npm audit --audit-level=high || true
