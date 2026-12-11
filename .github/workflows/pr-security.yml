@@ -1,0 +1,97 @@
+name: PR Malware & Supply-Chain Protection
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  malware-and-supply-chain-scan:
+    name: Static Malware, Trojan Source & Supply-Chain Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository (no credentials persisted)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run scanner unit tests
+        run: python -m unittest discover -s .github/scripts -p "test_*.py" -v
+
+      - name: Scan PR diff for malware, secrets, Trojan Unicode, and lockfile tampering
+        if: github.event_name == 'pull_request'
+        run: |
+          python .github/scripts/pr_malware_scan.py \
+            --base "${{ github.event.pull_request.base.sha }}" \
+            --head "${{ github.event.pull_request.head.sha }}"
+
+      - name: Scan full repository on push/manual run
+        if: github.event_name != 'pull_request'
+        run: python .github/scripts/pr_malware_scan.py --all
+
+  dependency-review:
+    name: GitHub Dependency Review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Review PR dependency changes
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+  rust-supply-chain:
+    name: Cargo Deny (Sources & Bans)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check Cargo sources, wildcards, and advisories
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check sources bans advisories --config deny.toml
+
+  npm-audit:
+    name: NPM Lockfile Audit (No Lifecycle Scripts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Audit package-lock.json for high/critical vulnerabilities
+        run: npm audit --audit-level=high

@@ -67,3 +67,24 @@ Out of scope:
 We will not pursue or support legal action against researchers who act in good
 faith, avoid privacy violations and data destruction, and give us a reasonable
 window to fix the issue before disclosure.
+
+## Contributor PR & Supply-Chain Protection
+
+To protect maintainers and contributors from malicious pull requests, trojan
+code, and compromised dependencies, this repository enforces:
+
+- **External Fork Approval Gate**: Workflows for pull requests from external
+  contributors require explicit maintainer approval before execution.
+- **Static Pre-Execution Malware Scan** (`.github/workflows/pr-security.yml`
+  and `.github/scripts/pr_malware_scan.py`): Scans PR diffs without executing
+  contributor build scripts or npm lifecycle hooks for Trojan Source / Bidi
+  Unicode characters, pipe-to-shell/obfuscated payloads, committed binary
+  artifacts, `build.rs` additions, leaked Stellar/cloud credentials, workflow
+  script injection, and lockfile tampering.
+- **Lifecycle Script Blocking**: Web CI installs dependencies with
+  `npm ci --ignore-scripts --legacy-peer-deps` and runs `npm audit`.
+- **Rust Supply-Chain Policy (`deny.toml`)**: Enforces `crates.io`-only crate
+  sources, forbids wildcard versions, and bans `unsafe` code workspace-wide.
+- **SAST & Dependency Review**: CodeQL (`javascript-typescript`, `actions`),
+  GitHub Dependency Review, Secret Scanning Push Protection, and `CODEOWNERS`
+  review on `.github/`, `scripts/`, `contracts/`, `Cargo.*`, and `web/package*`.

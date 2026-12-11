@@ -6,20 +6,26 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   web-check:
     name: Web Frontend Build & Typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install Dependencies
-        run: npm install --legacy-peer-deps
+      - name: Install Dependencies (Lifecycle Scripts Disabled)
+        run: npm ci --ignore-scripts --legacy-peer-deps
       - name: TypeScript Check
         run: npx tsc --noEmit

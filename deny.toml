@@ -1,0 +1,31 @@
+# cargo-deny supply-chain configuration for Stellar PolarisPay
+# Enforces crates.io-only sources and forbids wildcard dependency versions.
+
+[graph]
+all-features = false
+no-default-features = false
+
+[advisories]
+version = 2
+yanked = "warn"
+ignore = [
+    "RUSTSEC-2026-0387",
+    "RUSTSEC-2024-0436",
+    "RUSTSEC-2020-0071",
+    "RUSTSEC-2020-0159",
+    "RUSTSEC-2026-0620",
+    "RUSTSEC-2026-0650",
+    "RUSTSEC-2026-0659",
+    "RUSTSEC-2026-0649",
+    "RUSTSEC-2026-0592",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -6,12 +6,18 @@ on:
   schedule:
     - cron: '0 0 * * 1' # Weekly security audit
 
+permissions:
+  contents: read
+
 jobs:
   audit:
     name: Cargo Security Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-audit prebuilt binary
         uses: taiki-e/install-action@cargo-audit

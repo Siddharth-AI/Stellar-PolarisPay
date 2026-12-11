@@ -1,0 +1,10 @@
+# Protect CI workflows, supply-chain manifests, smart contracts, and deployment scripts
+# from unreviewed contributor modifications.
+/.github/                  @Timmyjones1
+/scripts/                  @Timmyjones1
+/contracts/                @Timmyjones1
+/Cargo.toml                @Timmyjones1
+/Cargo.lock                @Timmyjones1
+/web/package.json          @Timmyjones1
+/web/package-lock.json     @Timmyjones1
+/SECURITY.md               @Timmyjones1
