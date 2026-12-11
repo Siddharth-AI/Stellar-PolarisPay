@@ -17,8 +17,6 @@ yarn-error.log*
 pnpm-debug.log*
 
 # Environment and secrets
-.env
-.env.local
 .env.*.local
 *.pem
 *.key
@@ -28,7 +26,6 @@ stellar-identity.json
 
 # IDE & OS
 .idea/
-.vscode/
 *.swp
 *.swo
 .DS_Store
@@ -38,3 +35,4 @@ Thumbs.db
 coverage/
 *.lcov
 *.log
+config.bat
